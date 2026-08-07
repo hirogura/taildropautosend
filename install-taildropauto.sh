@@ -169,6 +169,7 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 ok "セットアップ完了！"
 echo ""
 echo "  Web UI : http://${TS_IP}:${PORT}"
+echo "  Web UI : http://${TS_HOSTNAME%%.*}:${PORT}  (MagicDNS)"
 echo "  ソースコード  : ${INSTALL_DIR} (GitHub から取得)"
 echo "  設定ファイル  : ${INSTALL_DIR}/config.json"
 echo "  監視フォルダ  : /opt/lxd-data/images-resize  ← image-resize の出力先"
