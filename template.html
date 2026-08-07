@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Taildrop Auto-Send</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230f7acc'/%3E%3Cpath d='M28 25 L74 50 L28 75 Z' fill='%23ffffff'/%3E%3C/svg%3E">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f5; color: #222; }
+  header { background: #0f7acc; color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 20px; font-weight: 600; }
+  .badge { margin-left: auto; padding: 4px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; }
+  .badge.on  { background: #34a853; }
+  .badge.off { background: #ea4335; }
+  .container { max-width: 760px; margin: 24px auto; padding: 0 16px; display: flex; flex-direction: column; gap: 16px; }
+  .card { background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.12); padding: 20px 24px; }
+  .card h2 { font-size: 15px; font-weight: 600; color: #555; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid #eee; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 13px; font-weight: 600; color: #666; margin-bottom: 4px; }
+  .field input[type="text"] { width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; }
+  .field input:focus { outline: none; border-color: #0f7acc; }
+  .field .hint { font-size: 12px; color: #999; margin-top: 4px; }
+  .toggle { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 14px; }
+  .toggle input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
+  .notice { background: #fff8e1; border-left: 4px solid #f9a825; padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 13px; color: #555; margin-bottom: 14px; }
+
+  .device-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .device-item label {
+    display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+    border: 1.5px solid #ddd; border-radius: 8px; cursor: pointer;
+    font-size: 14px; transition: border-color .15s, background .15s; user-select: none;
+  }
+  .device-item label:has(input:checked) { border-color: #0f7acc; background: #e8f3fd; }
+  .device-item label:has(input:disabled) { opacity: .45; cursor: not-allowed; }
+
+  .btn { display: inline-block; padding: 10px 22px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn-primary   { background: #0f7acc; color: #fff; }
+  .btn-primary:hover { background: #0960a5; }
+  .btn-secondary { background: #e8f0fe; color: #0f7acc; }
+  .btn-secondary:hover { background: #d2e3fc; }
+
+  .log { background: #1e1e1e; color: #d4d4d4; border-radius: 8px; padding: 12px; font-family: 'Courier New', monospace; font-size: 13px; height: 280px; overflow-y: auto; white-space: pre-wrap; word-break: break-all; }
+  .log-ok   { color: #4ec9b0; }
+  .log-err  { color: #f44747; }
+  .log-warn { color: #dcdcaa; }
+  .log-info { color: #9cdcfe; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+
+  .error-toast {
+    position: fixed; bottom: 20px; right: 20px; background: #ea4335; color: #fff;
+    padding: 12px 18px; border-radius: 8px; font-size: 13px; max-width: 360px;
+    box-shadow: 0 4px 12px rgba(0,0,0,.2); display: none; z-index: 999;
+  }
+</style>
+</head>
+<body>
+<header>
+  <span style="font-size:22px">📡</span>
+  <h1>Taildrop Auto-Send</h1>
+  <span class="badge {{ 'on' if config.enabled else 'off' }}" id="statusBadge">
+    {{ '監視中' if config.enabled else '停止中' }}
+  </span>
+</header>
+
+<div class="container">
+
+  {% if not config.enabled %}
+  <div class="notice">⚙️ まだ監視は開始されていません。送信先デバイスを選択し「保存して適用」を押してください。</div>
+  {% endif %}
+
+  <div class="card">
+    <h2>設定</h2>
+    <div class="field">
+      <label>監視フォルダ</label>
+      <input type="text" id="watchFolder" value="{{ config.watch_folder }}">
+      <div class="hint">ファイルが追加されると自動で送信されます</div>
+    </div>
+    <div class="toggle">
+      <input type="checkbox" id="enabled" {{ 'checked' if config.enabled }}>
+      <label for="enabled">自動送信を有効にする</label>
+    </div>
+    <button class="btn btn-primary" id="saveBtn" onclick="saveConfig()">保存して適用</button>
+  </div>
+
+  <div class="card">
+    <h2>📡 自動送信先デバイス（チェックしたデバイスに送信）</h2>
+    <div class="device-grid" id="device-list">
+      {% if peers %}
+        {% for d in peers %}
+        <div class="device-item">
+          <label>
+            <input type="checkbox" value="{{ d.dns_name }}"
+              {{ 'checked' if d.dns_name in config.target_devices }}
+              {{ 'disabled' if not d.online }}>
+            <span>{{ '🟢' if d.online else '⚪' }}</span>
+            <span>{{ d.name }}<br><small style="color:#999;font-weight:400">{{ d.lastseen }}</small></span>
+          </label>
+        </div>
+        {% endfor %}
+      {% else %}
+        <span style="color:#999;font-size:14px;">デバイスが見つかりません</span>
+      {% endif %}
+    </div>
+    <div style="margin-top:10px;">
+      <button class="btn btn-secondary" onclick="location.reload()" style="padding:5px 14px;font-size:13px;">🔄 デバイス一覧を更新</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📋 ログ</h2>
+    <div class="toolbar">
+      <button class="btn btn-secondary" onclick="refreshLog()" style="padding:4px 12px;font-size:12px;">🔄 更新</button>
+      <button class="btn btn-secondary" onclick="clearLog()"   style="padding:4px 12px;font-size:12px;">🗑 クリア</button>
+      <label style="margin-left:auto;font-size:12px;color:#888;display:flex;align-items:center;gap:4px;">
+        <input type="checkbox" id="autoRefresh" checked> 自動更新 (3秒)
+      </label>
+    </div>
+    <div class="log" id="log-area"></div>
+  </div>
+
+</div>
+
+<div class="error-toast" id="errorToast"></div>
+
+<script>
+let autoRefreshTimer = null;
+
+function showError(msg) {
+  const toast = document.getElementById('errorToast');
+  toast.textContent = '⚠️ ' + msg;
+  toast.style.display = 'block';
+  clearTimeout(toast._hideTimer);
+  toast._hideTimer = setTimeout(() => { toast.style.display = 'none'; }, 6000);
+}
+
+// ─── 設定保存 ─────────────────────────────────────────────────────────────
+function saveConfig() {
+  const btn = document.getElementById('saveBtn');
+  const watchFolder = document.getElementById('watchFolder').value.trim();
+  const enabled     = document.getElementById('enabled').checked;
+  const devices     = [...document.querySelectorAll('#device-list input:checked')].map(i => i.value);
+
+  btn.disabled = true;
+  btn.textContent = '保存中...';
+
+  fetch('/api/config', {
+    method:  'POST',
+    headers: {'Content-Type': 'application/json'},
+    body:    JSON.stringify({ watch_folder: watchFolder, enabled, target_devices: devices }),
+  })
+  .then(async (r) => {
+    if (!r.ok) {
+      const text = await r.text().catch(() => '');
+      throw new Error(`サーバーエラー (HTTP ${r.status}): ${text.slice(0, 200)}`);
+    }
+    return r.json();
+  })
+  .then((data) => {
+    if (!data || data.ok !== true) {
+      throw new Error('サーバーが予期しない応答を返しました: ' + JSON.stringify(data));
+    }
+    document.getElementById('statusBadge').className = 'badge ' + (enabled ? 'on' : 'off');
+    document.getElementById('statusBadge').textContent = enabled ? '監視中' : '停止中';
+    const notice = document.querySelector('.notice');
+    if (notice) notice.style.display = 'none';
+    refreshLog();
+  })
+  .catch((err) => {
+    console.error('saveConfig failed:', err);
+    showError('保存に失敗しました: ' + err.message);
+  })
+  .finally(() => {
+    btn.disabled = false;
+    btn.textContent = '保存して適用';
+  });
+}
+
+// ─── ログ表示 ─────────────────────────────────────────────────────────────
+function refreshLog() {
+  fetch('/api/log')
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
+    .then((data) => {
+      const el = document.getElementById('log-area');
+      const atBottom = el.scrollHeight - el.scrollTop <= el.clientHeight + 40;
+      el.innerHTML = '';
+      (data.lines || []).forEach((entry) => {
+        const span = document.createElement('span');
+        const cls = entry.level === 'OK'   ? 'log-ok'
+                  : entry.level === 'ERR'  ? 'log-err'
+                  : entry.level === 'WARN' ? 'log-warn'
+                  : 'log-info';
+        span.className = cls;
+        span.textContent = entry.msg + '\n';
+        el.appendChild(span);
+      });
+      if (atBottom) el.scrollTop = el.scrollHeight;
+    })
+    .catch((err) => {
+      console.error('refreshLog failed:', err);
+    });
+}
+
+function clearLog() {
+  fetch('/api/log/clear', { method: 'POST' })
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return refreshLog();
+    })
+    .catch((err) => {
+      console.error('clearLog failed:', err);
+      showError('ログのクリアに失敗しました: ' + err.message);
+    });
+}
+
+function setupAutoRefresh() {
+  if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+  if (document.getElementById('autoRefresh').checked) {
+    autoRefreshTimer = setInterval(refreshLog, 3000);
+  }
+}
+document.getElementById('autoRefresh').onchange = setupAutoRefresh;
+refreshLog();
+setupAutoRefresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# 個人情報・設定（push しない）
+# - config.json: 送信先デバイス名・監視フォルダなど環境依存の設定
+config.json
+
+# Python 仮想環境
+venv/
+.venv/
+
+# Python キャッシュ
+__pycache__/
+*.py[cod]
+
+# データベース
+*.db
+*.sqlite
+*.sqlite3
+
+# ログ
+*.log
