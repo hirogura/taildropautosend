@@ -76,3 +76,7 @@ journalctl -u taildrop-auto -f        # ログをリアルタイム表示
 スマホ写真 → [images フォルダ] → image-resize でリサイズ
           → [images-resize フォルダ] → taildrop-auto で自動送信
 ```
+
+## ライセンス
+
+このプロジェクトは [MIT License](LICENSE) の下で公開されています。
